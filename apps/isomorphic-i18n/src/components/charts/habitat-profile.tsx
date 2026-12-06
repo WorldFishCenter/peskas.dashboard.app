@@ -222,9 +222,7 @@ export function HabitatGearMatrix() {
         ...gears.map((g) =>
           matrixColumn.accessor((row) => cells.get(`${row.habitat}|${g}`) ?? null, {
             id: g ?? "none",
-            header: () => (
-              <span className="block text-center">{gearLabel(g, t("text-unknown"))}</span>
-            ),
+            header: () => <span className="block text-center">{gearLabel(t, g)}</span>,
             cell: ({ getValue }) => {
               const cell = getValue();
               const value = cell?.[rate] ?? null;

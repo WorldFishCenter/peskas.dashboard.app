@@ -358,7 +358,9 @@ export default function AboutPage() {
               <Linked text={countryText(t, "methods-species-body")} />
             </p>
             <p>{t("methods-sizes-body")}</p>
-            <p>{t("methods-nutrients-body", dailyIntakes(t, lang))}</p>
+            <p>
+              <Linked text={t("methods-nutrients-body", dailyIntakes(t, lang))} />
+            </p>
           </Prose>
           <SizeDiagram />
         </Beside>

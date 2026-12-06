@@ -53,7 +53,11 @@ function navEntries<T extends { group?: NavGroup }>(items: T[]) {
 }
 
 export function Brand() {
+  const { t } = useT();
   const scoped = useScopedHref();
+  const countryName = t(`country-${activeCountry.countryCode}`, {
+    defaultValue: activeCountry.countryName,
+  });
   return (
     <Link to={scoped(pages.home.path)} className="flex shrink-0 items-center gap-2.5">
       {/* The full logo, or the mark alone in a phone's top bar; with the country it reads "Peskas Zanzibar".
@@ -61,7 +65,7 @@ export function Brand() {
       <PeskasLogo className="hidden h-7 w-auto sm:block" />
       <PeskasMark className="h-7 w-auto sm:hidden" />
       <span className="text-base font-medium text-muted-foreground sm:translate-y-[0.15em]">
-        {activeCountry.countryName}
+        {countryName}
       </span>
       {activeCountry.flagIconSrc && (
         <img src={activeCountry.flagIconSrc} alt="" width={24} height={16} className="rounded-sm" />
@@ -188,7 +192,10 @@ export function MobileNav() {
       </SheetTrigger>
       <SheetContent side="left" className="w-72">
         <SheetHeader>
-          <SheetTitle className="sr-only">Peskas {activeCountry.countryName}</SheetTitle>
+          <SheetTitle className="sr-only">
+            Peskas{" "}
+            {t(`country-${activeCountry.countryCode}`, { defaultValue: activeCountry.countryName })}
+          </SheetTitle>
           <Brand />
         </SheetHeader>
         <nav className="flex flex-col gap-4 px-4">

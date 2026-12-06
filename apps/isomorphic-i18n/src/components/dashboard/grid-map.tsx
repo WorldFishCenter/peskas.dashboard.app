@@ -16,6 +16,7 @@ import { activeCountry } from "@/config/countryConfig";
 import { pages } from "@/config/routes";
 import { trackEvent } from "@/lib/analytics";
 import { methodKeys, type Method } from "@repo/domain/metrics";
+import { numberLocale } from "@/lib/dashboard/format";
 import { formatValue, methodTitle } from "@/lib/dashboard/metrics";
 import {
   CHOROPLETH_COLORS,
@@ -212,7 +213,9 @@ export function GridMap({
 
       if (layer?.id === "grounds") {
         const { avg_hours_per_day, unique_trips } = object.properties;
-        const avgLabel = avg_hours_per_day.toLocaleString(lang, { maximumFractionDigits: 2 });
+        const avgLabel = avg_hours_per_day.toLocaleString(numberLocale(lang), {
+          maximumFractionDigits: 2,
+        });
         return {
           html: `
             <strong>${esc(t("info-fishing-ground"))}</strong>
@@ -228,7 +231,7 @@ export function GridMap({
         cellPoints.reduce((sum, p) => sum + p.source.avgTimeHours, 0) / cellPoints.length;
       const totalVisits = cellPoints.reduce((sum, p) => sum + p.source.totalVisits, 0);
       const swatch = `rgb(${cellColors[getColorForValue(avgTime)].join(",")})`;
-      const avg = avgTime.toLocaleString(lang, { maximumFractionDigits: 2 });
+      const avg = avgTime.toLocaleString(numberLocale(lang), { maximumFractionDigits: 2 });
       return {
         html: `
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">

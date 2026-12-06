@@ -39,6 +39,7 @@ type Translate = ReturnType<typeof useT>["t"];
 type People = Record<NutrientKey, number | null>;
 
 const nutrientName = (t: Translate, n: NutrientKey) => t(`nutrient-${n}`);
+const midSentence = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
 
 const perKg = (content: People) =>
   Object.fromEntries(
@@ -94,12 +95,19 @@ export function NutrientsPerKg() {
     ]);
   }, [rows, t, lang]);
   const table = useTable({ features, data: rows, columns });
+  const protein = rows.find((r) => r.nutrient === "protein_g")?.people;
 
   return (
     <ChartCard
       id="nutrients-per-kg"
       title={t("title-nutrients-per-kg")}
-      description={t("text-nutrients-per-kg-description")}
+      description={[
+        t("text-nutrients-per-kg-description"),
+        protein != null &&
+          t("text-nutrients-per-kg-example", { people: formatNumber(protein, lang) }),
+      ]
+        .filter(Boolean)
+        .join(" ")}
       info="info-nutrients-per-kg"
       download={rows.map((r) => ({
         nutrient: r.nutrient,
@@ -160,7 +168,7 @@ export function NutrientSupply() {
         average != null
           ? t("text-nutrient-supply-average", {
               people: approx(average),
-              nutrient: nutrientName(t, nutrient).toLowerCase(),
+              nutrient: midSentence(nutrientName(t, nutrient)),
             })
           : t("text-nutrient-supply-description"),
         partial && t("text-districts-average", { average: averageDistricts, total }),

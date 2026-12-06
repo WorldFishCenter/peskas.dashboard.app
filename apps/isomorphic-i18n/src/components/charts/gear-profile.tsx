@@ -80,11 +80,7 @@ export function GearProfile() {
         below_maturity_most: r.immature?.most,
         main_species: r.main.join("; "),
       }))}
-      footer={
-        <>
-          {rows.some((r) => r.immature) && <MaturityLegend />}
-        </>
-      }
+      footer={<>{rows.some((r) => r.immature) && <MaturityLegend />}</>}
     >
       <ChartGate query={gears} isEmpty={!rows.length}>
         <Table>
@@ -118,7 +114,7 @@ export function GearProfile() {
               return (
                 <TableRow key={r.gear ?? "none"} className={cn(thin && "text-muted-foreground")}>
                   <TableCell className="whitespace-nowrap">
-                    <div className="font-medium">{gearLabel(r.gear, t("text-unknown"))}</div>
+                    <div className="font-medium">{gearLabel(t, r.gear)}</div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       {thin && <WarningIcon label={t("text-scope-few-landings")} />}
                       {landingsCount(t, lang, r.landings)}
@@ -242,7 +238,7 @@ export function SpeciesGearMatrix() {
               <TableHead>{t("text-species")}</TableHead>
               {columns.map((g) => (
                 <TableHead key={g ?? "none"} className="text-center">
-                  {gearLabel(g, t("text-unknown"))}
+                  {gearLabel(t, g)}
                 </TableHead>
               ))}
             </TableRow>

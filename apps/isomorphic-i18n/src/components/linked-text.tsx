@@ -82,11 +82,17 @@ function MethodName({
  */
 export function Linked({ text, methodLinks = true }: { text?: string; methodLinks?: boolean }) {
   const { t } = useT();
-  const { names, methodOf } = useMemo(() => {
+  const { names, methodOf, links } = useMemo(() => {
     const full = METHODS.map((m): [string, Method] => [t(`text-method-${m}`), m]);
+    const iucnLabel = t("text-iucn");
+    // Localized IUCN Red List before bare "IUCN" so the whole phrase links in pt and sw too.
+    const links: Record<string, string | undefined> = {
+      [iucnLabel]: LINKS.IUCN,
+      ...LINKS,
+    };
     // Full names first: at the same start a longer name wins ("FAO ARTFISH method" over "FAO ARTFISH").
     const patterns = [
-      ...Object.keys(LINKS).map(escape),
+      ...Object.keys(links).map(escape),
       ...full.map(([name]) => anyCase(name)),
       "FAO ARTFISH",
       "ARTFISH",
@@ -99,6 +105,7 @@ export function Linked({ text, methodLinks = true }: { text?: string; methodLink
         ["fao artfish", "artfish"],
         ["artfish", "artfish"],
       ]),
+      links,
     };
   }, [t]);
 
@@ -112,7 +119,7 @@ export function Linked({ text, methodLinks = true }: { text?: string; methodLink
         </MethodName>
       );
     }
-    const href = LINKS[part];
+    const href = links[part];
     return href ? (
       <ExternalLink key={i} href={href}>
         {part}
