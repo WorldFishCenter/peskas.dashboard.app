@@ -4,6 +4,8 @@ import getDb from "@repo/nosql";
 import { DistrictSummaryModel } from "@repo/nosql/schema/district-summary";
 import { GearSummaryDistrictModel } from "@repo/nosql/schema/gear-summary-district";
 import { GearTaxaSummaryModel } from "@repo/nosql/schema/gear-taxa-summary";
+import { HabitatSummaryModel } from "@repo/nosql/schema/habitat-summary";
+import { HabitatTaxaSummaryModel } from "@repo/nosql/schema/habitat-taxa-summary";
 import { LengthSummaryModel } from "@repo/nosql/schema/length-summary";
 import { MonthlySummaryDistrictModel } from "@repo/nosql/schema/monthly-summary-district";
 import { TaxaSummaryDistrictModel } from "@repo/nosql/schema/taxa-summary-district";
@@ -126,6 +128,8 @@ beforeAll(async () => {
       class: "Cephalopoda",
       length_maturity_cm: 20,
       length_optimum_cm: 30,
+      protein_g: 15,
+      calcium_mg: 30,
     },
     {
       alpha3_code: "RSK",
@@ -166,6 +170,41 @@ beforeAll(async () => {
     gearTaxa("Wete", "Spear", "Octopus cyanea", 8),
     gearTaxa("Mkoani", "Spear", "Octopus cyanea", 2),
     gearTaxa("Wete", "Gill Net", "Carcharhinidae", 5),
+  ]);
+
+  const habitat = (
+    gaul_2_name: string,
+    name: string,
+    gear: string,
+    indicator: string,
+    value: number,
+  ) => ({ gaul_2_name, date: month(0), habitat: name, gear, indicator, value });
+  await HabitatSummaryModel.insertMany([
+    habitat("Wete", "Reef", "Spear", "n_submissions", 6),
+    habitat("Wete", "Reef", "Spear", "cpue", 2),
+    habitat("Wete", "Reef", "Gill Net", "n_submissions", 2),
+    habitat("Wete", "Reef", "Gill Net", "cpue", 6),
+    habitat("Mkoani", "Open sea", "Gill Net", "n_submissions", 3),
+    habitat("Mkoani", "Open sea", "Gill Net", "cpue", 4),
+    habitat("Mkoani", "Open sea", "Gill Net", "rpue", 300),
+  ]);
+  const habitatTaxa = (
+    gaul_2_name: string,
+    name: string,
+    catch_taxon: string,
+    catch_kg: number,
+  ) => ({
+    gaul_2_name,
+    date: month(0),
+    habitat: name,
+    catch_taxon,
+    catch_kg,
+    n_trips: 1,
+  });
+  await HabitatTaxaSummaryModel.insertMany([
+    habitatTaxa("Wete", "Reef", "Octopus cyanea", 8),
+    habitatTaxa("Mkoani", "Reef", "Octopus cyanea", 2),
+    habitatTaxa("Mkoani", "Open sea", "Carcharhinidae", 5),
   ]);
 }, 120_000);
 
@@ -539,4 +578,76 @@ test("species estimates add up ARTFISH's tonnes per taxon and count the district
     await TaxaSummaryDistrictModel.deleteMany({ metric: "estimated_catch_tn_fao" });
     await TaxaSummaryDistrictModel.deleteMany({ gaul_2_name: "Mkoani", date: month(2) });
   }
+});
+
+test("habitats are ranked by landings, their rates weighted by each gear's landings", async () => {
+  const { available, habitats, cells } = await summaries.byHabitat({
+    districts: ["Wete", "Mkoani"],
+  });
+  expect(available).toBe(true);
+  expect(habitats).toEqual([
+    { habitat: "Reef", landings: 8, cpue: (2 * 6 + 6 * 2) / 8, rpue: null },
+    { habitat: "Open sea", landings: 3, cpue: 4, rpue: 300 },
+  ]);
+  expect(cells.map((c) => [c.habitat, c.gear, c.landings])).toEqual([
+    ["Reef", "Spear", 6],
+    ["Open sea", "Gill Net", 3],
+    ["Reef", "Gill Net", 2],
+  ]);
+});
+
+test("habitat composition adds a taxon's catch up per habitat", async () => {
+  const { available, rows } = await summaries.habitatComposition({ districts: ["Wete", "Mkoani"] });
+  expect(available).toBe(true);
+  expect(rows).toEqual([
+    { taxon: "Octopus cyanea", total: 10, groups: [{ group: "Reef", value: 10 }] },
+    { taxon: "Carcharhinidae", total: 5, groups: [{ group: "Open sea", value: 5 }] },
+  ]);
+});
+
+test("nutrients weigh each taxon's content by its catch and raise it with the estimate", async () => {
+  const n = await summaries.nutrients({ districts: ["Wete", "Mkoani"], months: 3 });
+  expect(n.available).toBe(true);
+  // The octopus's 35 kg have values, the sharks' 10 kg none.
+  expect(n.coverage).toBeCloseTo((100 * 35) / 45);
+  expect(n.content.protein_g).toBe(15);
+  expect(n.content.zinc_mg).toBeNull();
+  // Only Wete's month a month earlier has an estimate: 4 t at the octopus's 15 g of protein per 100 g.
+  const days = new Date(
+    Date.UTC(month(1).getUTCFullYear(), month(1).getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  expect(n.supply.map((s) => s.method)).toEqual(["tracker", "artfish"]);
+  const tracker = n.supply[0]!;
+  const earlier = tracker.months.find((m) => m.month === key(1))!;
+  expect(earlier).toMatchObject({ estimated_kg: 4000, districts: 1 });
+  expect(earlier.people.protein_g).toBeCloseTo((4000 * 10 * 15) / 46 / days);
+  expect(tracker.months.find((m) => m.month === key(0))!.people.protein_g).toBeNull();
+  expect(tracker.people.protein_g).toBeCloseTo(earlier.people.protein_g!);
+  expect(n.supply[1]!.people.protein_g).toBeNull();
+  // Two districts over three months selected.
+  expect(n.districtMonths).toBe(6);
+  // Mjini's estimated month recorded no catch: it takes the octopus mix Mkoani recorded later.
+  const borrowed = await summaries.nutrients({ districts: ["Mjini", "Mkoani"], months: 3 });
+  const mjiniMonth = borrowed.supply[0]!.months.find((m) => m.month === key(1))!;
+  expect(mjiniMonth).toMatchObject({ estimated_kg: 6000, districts: 1, borrowed: true });
+  expect(mjiniMonth.people.protein_g).toBeCloseTo((6000 * 10 * 15) / 46 / days);
+  expect(earlier.borrowed).toBe(false);
+  // Alone, Mjini recorded nothing in the window, so there is no mix to borrow.
+  const mjini = await summaries.nutrients({ districts: ["Mjini"], months: 3 });
+  expect(mjini.supply[0]!.months.every((m) => m.people.protein_g == null)).toBe(true);
+  expect(mjini.districtMonths).toBe(3);
+  expect(n.species[0]).toMatchObject({ taxon: "Octopus cyanea", catch_kg: 35 });
+  expect(n.species[0]!.content).toMatchObject({ protein_g: 15, calcium_mg: 30, zinc_mg: null });
+  // Each habitat's catch, with its share, comes with the habitat composition.
+  const { nutrients } = await summaries.habitatComposition({
+    districts: ["Wete", "Mkoani"],
+    months: 3,
+  });
+  expect(nutrients.available).toBe(true);
+  expect(nutrients.habitats).toEqual([
+    expect.objectContaining({ habitat: "Reef", catch_kg: 10, share: (100 * 10) / 15 }),
+    expect.objectContaining({ habitat: "Open sea", catch_kg: 5, share: (100 * 5) / 15 }),
+  ]);
+  expect(nutrients.habitats[0]!.content.protein_g).toBe(15);
+  expect(nutrients.habitats[1]!.content.protein_g).toBeNull();
 });

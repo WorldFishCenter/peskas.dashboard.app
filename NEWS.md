@@ -1,3 +1,12 @@
+# peskas.dashboard 2.5.0
+
+## Changes
+
+- A Nutrients page for every country: what the catch holds of seven nutrients and how many people it could nourish.
+- A Fishing habitats page for every country: catch and earnings on reefs, in the open sea and in the other places trips fish.
+- Timor-Leste can be published on the dashboard, by municipality, in English and Portuguese.
+- The top menu groups the pages under Fishing and Species, so it fits on the screen in every language.
+
 # peskas.dashboard 2.4.4
 
 ## Changes

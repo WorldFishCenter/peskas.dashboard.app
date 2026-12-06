@@ -12,7 +12,7 @@ import {
 } from "@repo/domain/metrics";
 import { activeCountry } from "@/config/countryConfig";
 import type { ChartText } from "@/components/charts/chart-card";
-import { formatApprox, formatNumber } from "@/lib/dashboard/format";
+import { countryText, formatApprox, formatNumber } from "@/lib/dashboard/format";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -29,8 +29,8 @@ export const metricDescription = (t: Translate, metric: string) =>
 /** What a metric shows, how coasts calculates it and its limits, for the chart explanations. */
 export const metricInfo = (t: Translate, metric: string): ChartText => ({
   what: metricDescription(t, metric),
-  how: t(`metric-${metric}-how`, currency),
-  limits: t(`metric-${metric}-limits`, currency),
+  how: countryText(t, `metric-${metric}-how`, currency),
+  limits: countryText(t, `metric-${metric}-limits`, currency),
 });
 
 /** Catch by species, with the survey's sampling where the country's survey identifies only a sample. */
@@ -107,6 +107,24 @@ export function partialCoverage(data: Headline, metrics: readonly MetricKey[]) {
   });
   const [least, most] = [Math.min(...shares), Math.max(...shares)];
   return shares.length && least < 1 ? { least, most } : null;
+}
+
+/**
+ * How many of the `total` selected districts each month's point of an estimated total adds up
+ * (`counts`, for `CoverageTick`), whether some month leaves districts out, the most any month
+ * counts, their average over the months with a count (below `total` while any is left out) and
+ * their sum, the district-months covered.
+ */
+export function districtCounts(points: { month: string; districts?: number }[], total: number) {
+  const counted = points.flatMap((p) => (p.districts ? [p.districts] : []));
+  const covered = counted.reduce((sum, n) => sum + n, 0);
+  return {
+    counts: new Map(points.map((p) => [p.month, p.districts])),
+    partial: counted.some((n) => n < total),
+    most: Math.max(0, ...counted),
+    average: Math.min(Math.round(covered / counted.length), total - 1),
+    covered,
+  };
 }
 
 /** Whether a headline has anything to compare with a year earlier. */

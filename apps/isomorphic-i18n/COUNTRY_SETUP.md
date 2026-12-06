@@ -39,12 +39,15 @@ const kenyaConfig: CountryConfig = {
   locale: 'sw-KE',                              // BCP 47, for the Open Graph locale
   languages: ['sw', 'en'],                      // locale folder names (Step 2); first is the fallback
   districts: ['Kwale', 'Kilifi', 'Mombasa'],   // exact gaul_2_name values in the summaries
+  // dashboardDistricts: { keepGaul2: ['Atauro'] }, // only where districts are GAUL level 1 units (see below)
   districtToRegion: {
     'Kwale':    'Coast South',
     'Kilifi':   'Coast North',
     'Mombasa':  'Coast North',
   },
   gridMapViewState: { longitude: 39.7, latitude: -2.0, zoom: 7, pitch: 0, bearing: 0 },
+  estimates: { artfish: true },                 // the pipeline also raises catch with FAO ARTFISH (`fao.surveys`);
+                                                // { modelled: true } where GPS tracker estimates come from a model
   survey: {},                                   // how the landing survey records the catch (see CountryConfig);
                                                 // e.g. { pricedBySpecies: true } when each species has its own price
   features: {
@@ -63,6 +66,10 @@ export const COUNTRY_REGISTRY: Record<string, CountryConfig> = {
 
 **Rules**, checked by `pnpm --filter @repo/domain test`:
 - `districts` holds the exact `gaul_2_name` values stored in the country's summaries.
+- Where the pipeline writes larger units as districts (coasts' `surveys.summaries.dashboard_districts`,
+  as Timor-Leste does with its municipalities, GAUL level 1), set `dashboardDistricts` with the
+  level 2 units kept on their own (`keepGaul2`, Atauro in Timor-Leste): the district map then names
+  every other level 2 boundary after its level 1 unit, so `districts` lists level 1 names.
 - Every district has one region in `districtToRegion`.
 - `regionBreakdown.regions` names exactly the regions of `districtToRegion`. A region whose name is a
   word rather than a place ("North") gets a `region-<name>` key in each locale file.
@@ -85,7 +92,10 @@ checked against the country pipeline rather than written from memory:
 records), `methods-fact-weight-<CODE>` (weighed, or worked out from lengths or buckets),
 `methods-update-<CODE>` (how often the pipeline runs; read its workflow cron) and
 `methods-artfish-days-<CODE>` (which survey asks the FAO ARTFISH method's "days fished last week",
-`fao.surveys` in the pipeline config, and since when).
+`fao.surveys` in the pipeline config, and since when; only with `estimates.artfish`) and
+`methods-habitats-<CODE>` (which surveys ask where the trip fished, and how the names differ).
+A country whose estimates work differently (Timor-Leste's modelled ones) words any Data and methods
+text its own way with the same key plus `-<CODE>` (`countryText` in `src/lib/dashboard/format.ts`).
 Add `text-partner-<CODE>`, the line naming the organisation the dashboard is developed with in full:
 Data and methods lists it first among the facts, and the partner's logo in the top bar shows it on hover.
 

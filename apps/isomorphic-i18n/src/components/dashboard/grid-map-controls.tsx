@@ -8,9 +8,10 @@ import { ToggleGroup, ToggleGroupItem } from "@workspace/ui/components/toggle-gr
 import { cn } from "@workspace/ui/lib/utils";
 import { useT } from "@/i18n/use-lang";
 import { LEGEND_FILTER, SWATCH_ON } from "@/components/filters/toggle-states";
+import { numberLocale } from "@/lib/dashboard/format";
 import { TIME_BREAKS } from "@/lib/grid-map/config";
 import { calculateStats } from "@/lib/grid-map/stats";
-import type { ChoroplethLegend, DataPoint, EffortLayer } from "@/lib/grid-map/types";
+import type { ChoroplethLegend, DataPoint, EffortLayer, TimeBreak } from "@/lib/grid-map/types";
 
 const rgb = (c: number[]) => `rgb(${c.join(",")})`;
 const gradient = (colors: number[][]) => `linear-gradient(to right, ${colors.map(rgb).join(", ")})`;
@@ -62,10 +63,20 @@ export function EffortToolbar({
   onVisibleLayersChange: (layers: EffortLayer[]) => void;
 }) {
   const { t, lang } = useT();
+  const locale = numberLocale(lang);
   const stats = useMemo(() => calculateStats(data), [data]);
   const decimal = (v: number) =>
-    v.toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  const size = cellSize < 1000 ? `${cellSize} m` : `${cellSize / 1000} km`;
+    v.toLocaleString(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const size =
+    cellSize < 1000
+      ? `${cellSize.toLocaleString(locale)} m`
+      : `${(cellSize / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })} km`;
+  const rangeLabel = (range: TimeBreak) => {
+    const num = (v: number) => v.toLocaleString(locale, { maximumFractionDigits: 2 });
+    return range.max === Infinity
+      ? t("text-effort-hours-more", { min: num(range.min) })
+      : t("text-effort-hours-range", { min: num(range.min), max: num(range.max) });
+  };
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -83,20 +94,23 @@ export function EffortToolbar({
           aria-label={t("info-time-ranges")}
           className="flex-wrap"
         >
-          {TIME_BREAKS.map((range, i) => (
-            <ToggleGroupItem
-              key={range.label}
-              value={range.label}
-              aria-label={range.label}
-              className={LEGEND_FILTER}
-            >
-              <span
-                className={cn("size-2.5 shrink-0 rounded-[2px]", SWATCH_ON)}
-                style={{ backgroundColor: rgb(colors[i]) }}
-              />
-              {range.label}
-            </ToggleGroupItem>
-          ))}
+          {TIME_BREAKS.map((range, i) => {
+            const label = rangeLabel(range);
+            return (
+              <ToggleGroupItem
+                key={range.label}
+                value={range.label}
+                aria-label={label}
+                className={LEGEND_FILTER}
+              >
+                <span
+                  className={cn("size-2.5 shrink-0 rounded-[2px]", SWATCH_ON)}
+                  style={{ backgroundColor: rgb(colors[i]) }}
+                />
+                {label}
+              </ToggleGroupItem>
+            );
+          })}
         </ToggleGroup>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

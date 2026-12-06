@@ -83,15 +83,20 @@ export const calendarMonthLabel = (month: number, lang: string) =>
 export const truncateLabel = (s: string, max = 15) =>
   s.length > max ? `${s.slice(0, max)}...` : s;
 
-/** A gear as coasts names it (`gill_net`, `hand line`), in title case; `fallback` for trips without one. */
-export const gearLabel = (gear: string | null, fallback: string) =>
-  gear
-    ? gear
-        .replace(/_/g, " ")
-        .split(" ")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join(" ")
-    : fallback;
+/** A gear as coasts names it (`gill_net`, `hand line`), in the page language where the locale has it (`gear-<name>`). */
+export function gearLabel(t: Translate, gear: string | null) {
+  if (!gear) return t("text-unknown");
+  const title = gear
+    .replace(/_/g, " ")
+    .split(" ")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+  const slug = gear
+    .toLowerCase()
+    .replace(/[^a-z]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return t(`gear-${slug}`, { defaultValue: title });
+}
 
 /** A percentage with no decimals below 100 and one under 10, e.g. "7.5%" or "42%". */
 export const formatPercent = (value: number | null | undefined, lang: string) =>
@@ -100,6 +105,14 @@ export const formatPercent = (value: number | null | undefined, lang: string) =>
     : `${value.toLocaleString(numberLocale(lang), { maximumFractionDigits: value < 10 ? 1 : 0 })}%`;
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** A text the active country may word its own way, under `<key>-<CODE>`: Timor-Leste's modelled estimates. */
+export const countryText = (t: Translate, key: string, options?: Record<string, unknown>) =>
+  t(`${key}-${activeCountry.countryCode}`, { ...options, defaultValue: t(key, options) });
+
+/** A habitat as the pipelines name it, in the page language where the locale has it (`habitat-<name>`). */
+export const habitatLabel = (t: Translate, habitat: string) =>
+  t(`habitat-${habitat.toLowerCase().replace(/[^a-z]+/g, "-")}`, { defaultValue: habitat });
 
 /** "1,234 landings", in the page language. */
 export const landingsCount = (t: Translate, lang: string, n: number) =>

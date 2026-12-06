@@ -7,11 +7,11 @@ A public fisheries portal for one country per deployment. It shows the monthly s
 ### Place
 
 **Country**:
-The single place a deployment serves (Zanzibar, Kenya or Mozambique). It fixes the districts, regions, currency and languages the portal shows.
+The single place a deployment serves (Zanzibar, Kenya, Mozambique or Timor-Leste). It fixes the districts, regions, currency and languages the portal shows.
 _Avoid_: site, tenant
 
 **District**:
-An administrative area at GAUL level 2, identified by its official GAUL2 name. It is the finest unit the summaries are broken down by.
+An administrative area at GAUL level 2, identified by its official GAUL2 name. It is the finest unit the summaries are broken down by. Timor-Leste's districts are its municipalities (GAUL level 1), with Atauro on its own, the areas its estimates are made for.
 _Avoid_: gaul2, area, BMU
 
 **Region**:
@@ -19,7 +19,7 @@ A grouping of districts the dashboard defines per country for the home page (for
 _Avoid_: province, gaul1, zone
 
 **Analysis page**:
-A page that charts the district selection over the time range: catch, revenue, species and sizes, gear, and vulnerable species. Catch and revenue also let the viewer pick a metric, each remembering its own choice.
+A page that charts the district selection over the time range: catch, revenue, species and sizes, nutrients, gear, fishing habitats, and vulnerable species. Catch and revenue also let the viewer pick a metric, each remembering its own choice.
 _Avoid_: data page, detail page
 
 **District selection**:
@@ -57,11 +57,11 @@ A total scaled up from the surveyed landings to all the boats of a district (est
 _Avoid_: total, modelled
 
 **GPS tracker method**:
-Census boats × trips per GPS-tracked boat × catch per surveyed landing, per district and month: how often boats fish comes from the boats that carry a tracker. The catch per landing is averaged as ARTFISH does, each kind of boat and gear counting for its share of the census boats, so it is not the plain `mean_catch_kg` the dashboard shows. Short form: Tracker.
+Census boats × trips per GPS-tracked boat × catch per surveyed landing, per district and month: how often boats fish comes from the boats that carry a tracker. The catch per landing is averaged as ARTFISH does, each kind of boat and gear counting for its share of the census boats, so it is not the plain `mean_catch_kg` the dashboard shows. In Timor-Leste (`estimates.modelled`), trips per boat come from a model of the trackers' past activity, so every district and month has an estimate and none has a share of boats tracked. Short form: Tracker.
 _Avoid_: current method, Peskas method
 
 **FAO ARTFISH method**:
-FAO's standard way of raising a landing survey to the fleet, published beside the GPS tracker method: boats in the census × days fished, as fishers report them × catch per surveyed landing, by boat group and gear group (boat type alone in Mozambique). It needs no trackers, so it also estimates districts and months without tracked boats. Its metrics end in `_fao`; the summaries don't carry its precision, so its figures never show a change on a year earlier. Short form: ARTFISH.
+FAO's standard way of raising a landing survey to the fleet, published beside the GPS tracker method where the country has it (`estimates.artfish`; not Timor-Leste): boats in the census × days fished, as fishers report them × catch per surveyed landing, by boat group and gear group (boat type alone in Mozambique). It needs no trackers, so it also estimates districts and months without tracked boats. Its metrics end in `_fao`; the summaries don't carry its precision, so its figures never show a change on a year earlier. Short form: ARTFISH.
 _Avoid_: FAO way, sample-survey method
 
 **Shared district-months**:
@@ -83,6 +83,14 @@ _Avoid_: submission (in screens), trip record
 **Taxon traits**:
 What FishBase and SeaLifeBase say about a taxon code (`taxa_traits`): vulnerability to fishing (0–100, grouped in quarters), trophic level, IUCN and CITES status, class, and, for a code that is one species, its length at maturity. A code spanning several species carries the median and range.
 _Avoid_: species info, metadata
+
+**Nutrient**:
+One of the seven nutrients the taxon traits carry per 100 g of raw flesh (coasts >= 4.30.0): protein, calcium, iron, zinc, selenium, vitamin A, omega-3. The catch's content is each taxon's weighted by its recorded catch; divided by a daily intake (`@repo/domain/nutrients`) it gives the people whose daily need a kilo meets, and with the GPS tracker estimate of the catch, the people a day the whole catch would supply.
+_Avoid_: nutrition, RDI
+
+**Habitat**:
+Where a trip fished, as the survey answers it (reef, open sea, seagrass…; `habitat_summaries`, coasts >= 4.30.0). Only trips whose form asks it count: Kenya's are KEFS trips only.
+_Avoid_: fishing ground, zone
 
 **Length class**:
 The size band a catch row is recorded in (`length_min` to `length_max`, cm). Countries store a class by its midpoint, so the summaries re-bin every value into one shared set of classes.

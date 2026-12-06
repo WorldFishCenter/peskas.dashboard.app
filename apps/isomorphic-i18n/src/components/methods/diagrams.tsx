@@ -2,12 +2,13 @@ import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
 import { Linked } from "@/components/linked-text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useT } from "@/i18n/use-lang";
+import { activeCountry } from "@/config/countryConfig";
 import { RangeBar } from "@/components/charts/inline-bars";
 import { Legend } from "@/components/charts/legend";
 import { WarningIcon } from "@/components/charts/warning-icon";
 import { Change } from "@/components/dashboard/stat-tile";
-import { formatApprox } from "@/lib/dashboard/format";
-import type { Method } from "@repo/domain/metrics";
+import { countryText, formatApprox } from "@/lib/dashboard/format";
+import { methodsOf, type Method } from "@repo/domain/metrics";
 import { METHOD_COLOR } from "@/lib/dashboard/metrics";
 import { MATURITY_FILL } from "@/lib/dashboard/species";
 
@@ -67,8 +68,8 @@ function Arrow({ className }: { className?: string }) {
 export function DataFlow() {
   const { t } = useT();
   const node = (key: string) => ({
-    name: t(`methods-flow-${key}`),
-    detail: t(`methods-flow-${key}-detail`),
+    name: countryText(t, `methods-flow-${key}`),
+    detail: countryText(t, `methods-flow-${key}-detail`),
   });
   const heading = "hidden text-xs font-medium text-muted-foreground md:block";
 
@@ -161,8 +162,8 @@ export function EstimateFormula({ method }: { method: Method }) {
   const [a, b, product, rate, total] = terms;
   const term = ([key, source]: readonly string[], shown?: boolean) => (
     <Node
-      name={t(`${prefix}-${key}`)}
-      detail={source && t(`methods-flow-${source}`)}
+      name={countryText(t, `${prefix}-${key}`)}
+      detail={source && countryText(t, `methods-flow-${source}`)}
       shown={shown}
     />
   );
@@ -406,7 +407,9 @@ export function ChartKey() {
     change: <Change pct={5} />,
     approx: <span className="font-semibold tabular-nums">≈{formatApprox(16000, lang)}</span>,
     grey: <Lines />,
-    methods: <Lines front={METHOD_COLOR.tracker} behind={METHOD_COLOR.artfish} />,
+    ...(methodsOf(activeCountry).length > 1 && {
+      methods: <Lines front={METHOD_COLOR.tracker} behind={METHOD_COLOR.artfish} />,
+    }),
     range: (
       <span className="block w-14">
         <RangeBar least={0.45} most={0.6} />
@@ -422,7 +425,7 @@ export function ChartKey() {
             <span className="sr-only">{t(`methods-key-${key}-name`)}</span>
           </dt>
           <dd className="text-sm text-muted-foreground">
-            <Linked text={t(`methods-key-${key}`)} />
+            <Linked text={countryText(t, `methods-key-${key}`)} />
           </dd>
         </div>
       ))}

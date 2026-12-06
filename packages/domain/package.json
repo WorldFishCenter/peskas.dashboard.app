@@ -6,7 +6,8 @@
   "exports": {
     "./country": "./src/country.ts",
     "./metrics": "./src/metrics.ts",
-    "./sizes": "./src/sizes.ts"
+    "./sizes": "./src/sizes.ts",
+    "./nutrients": "./src/nutrients.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

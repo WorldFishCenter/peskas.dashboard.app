@@ -17,7 +17,6 @@ import { ChartGate } from "@/components/charts/chart-state";
 import { HeatCell } from "@/components/charts/heat-cell";
 import { BarCell, MaturityLegend, RangeBar } from "@/components/charts/inline-bars";
 import { WarningIcon } from "@/components/charts/warning-icon";
-import { activeCountry } from "@/config/countryConfig";
 import {
   formatNumber,
   formatPercent,
@@ -26,7 +25,7 @@ import {
   shareRange,
 } from "@/lib/dashboard/format";
 import { compositionInfo, metricUnit } from "@/lib/dashboard/metrics";
-import { useSpeciesName } from "@/lib/dashboard/species";
+import { mainTaxa, useSpeciesName } from "@/lib/dashboard/species";
 import { useDistrictScope } from "@/store/filters";
 import { api } from "@/trpc/react";
 
@@ -52,19 +51,12 @@ export function GearProfile() {
         ? immatureByGear(lengths.data.measured, lengths.data.maturity).map((g) => [g.gear, g])
         : [],
     );
-    const main = new Map<string | null, [string | null, number][]>();
-    for (const s of composition.data?.rows ?? []) {
-      for (const g of s.groups)
-        (main.get(g.group) ?? main.set(g.group, []).get(g.group)!).push([s.taxon, g.value]);
-    }
+    const main = mainTaxa(composition.data?.rows);
     return all.map((g) => ({
       ...g,
       share: total ? (100 * g.landings) / total : 0,
       immature: immature.get(g.gear) ?? null,
-      main: (main.get(g.gear) ?? [])
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([taxon]) => taxon),
+      main: main(g.gear),
     }));
   }, [gears.data, lengths.data, composition.data]);
 
@@ -88,11 +80,7 @@ export function GearProfile() {
         below_maturity_most: r.immature?.most,
         main_species: r.main.join("; "),
       }))}
-      footer={
-        <>
-          {rows.some((r) => r.immature) && <MaturityLegend />}
-        </>
-      }
+      footer={<>{rows.some((r) => r.immature) && <MaturityLegend />}</>}
     >
       <ChartGate query={gears} isEmpty={!rows.length}>
         <Table>
@@ -126,7 +114,7 @@ export function GearProfile() {
               return (
                 <TableRow key={r.gear ?? "none"} className={cn(thin && "text-muted-foreground")}>
                   <TableCell className="whitespace-nowrap">
-                    <div className="font-medium">{gearLabel(r.gear, t("text-unknown"))}</div>
+                    <div className="font-medium">{gearLabel(t, r.gear)}</div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       {thin && <WarningIcon label={t("text-scope-few-landings")} />}
                       {landingsCount(t, lang, r.landings)}
@@ -250,7 +238,7 @@ export function SpeciesGearMatrix() {
               <TableHead>{t("text-species")}</TableHead>
               {columns.map((g) => (
                 <TableHead key={g ?? "none"} className="text-center">
-                  {gearLabel(g, t("text-unknown"))}
+                  {gearLabel(t, g)}
                 </TableHead>
               ))}
             </TableRow>

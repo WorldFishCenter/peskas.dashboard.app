@@ -25,7 +25,6 @@ import { useT } from "@/i18n/use-lang";
 import { ChartCard } from "@/components/charts/chart-card";
 import { ChartGate } from "@/components/charts/chart-state";
 import { MaturityLegend, RangeBar } from "@/components/charts/inline-bars";
-import { activeCountry } from "@/config/countryConfig";
 import { formatPercent, landingsCount, numberLocale, shareRange } from "@/lib/dashboard/format";
 import { MATURITY_FILL, useSpeciesName } from "@/lib/dashboard/species";
 import { useDistrictScope } from "@/store/filters";

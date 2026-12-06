@@ -47,12 +47,28 @@ export interface CountryConfig {
   /** Supported i18n languages. First entry is the fallback language.
    *  Must correspond to folder names under src/i18n/locales/. */
   languages: [string, ...string[]];
-  /** Official GAUL2 names, exactly as the portal summaries store them */
+  /** District names exactly as the summaries store them: GAUL level 2, or level 1 with `dashboardDistricts` */
   districts: string[];
+  /**
+   * Districts that are GAUL level 1 units, as coasts writes them for this country
+   * (`surveys.summaries.dashboard_districts`), except the level 2 units in `keepGaul2`;
+   * the district map colours each level 2 boundary by its level 1 unit.
+   */
+  dashboardDistricts?: { keepGaul2: string[] };
   /** Region of every district (see Region in CONTEXT.md) */
   districtToRegion: Record<string, string>;
   /** Initial view of the home-page fishing-effort grid map */
   gridMapViewState: MapViewState;
+  /** How the pipeline raises the surveyed catch to the whole fleet (see Estimate in CONTEXT.md). */
+  estimates: {
+    /** It also raises it with the FAO ARTFISH method (the pipeline config sets `fao.surveys`). */
+    artfish?: true;
+    /**
+     * Its GPS tracker estimates take trips per boat from a model of the trackers' past
+     * activity rather than the boats tracked that month, so they carry no share of boats tracked.
+     */
+    modelled?: true;
+  };
   /** How the country's landing survey records the catch; the explanations and size views follow it. */
   survey: {
     /** The whole catch is weighed and only a sample identified, so catch by species describes the sample. */
@@ -118,6 +134,7 @@ const zanzibarConfig: CountryConfig = {
     pitch: 0,
     bearing: 0,
   },
+  estimates: { artfish: true },
   survey: {},
   features: {
     regionBreakdown: {
@@ -191,6 +208,7 @@ const kenyaConfig: CountryConfig = {
     pitch: 0,
     bearing: 0,
   },
+  estimates: { artfish: true },
   // KEFS weighs the whole catch, and prices and identifies a sample of it.
   survey: { speciesFromSample: true, pricedBySpecies: true },
   features: {
@@ -273,10 +291,75 @@ const mozambiqueConfig: CountryConfig = {
     pitch: 0,
     bearing: 0,
   },
+  estimates: { artfish: true },
   survey: {},
   features: {
     regionBreakdown: {
       regions: ["Central", "North", "South"],
+    },
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Timor-Leste
+// ---------------------------------------------------------------------------
+
+// Its districts are municipalities (GAUL level 1), the areas its estimates are made for, with
+// Atauro on its own; coasts writes them under these names (`dashboard_districts`).
+const timorLesteConfig: CountryConfig = {
+  countryCode: "TL",
+  iso3Code: "TLS",
+  countryName: "Timor-Leste",
+  siteTitle: "PESKAS | Timor-Leste Fisheries",
+  siteDescription: "Peskas | Timor-Leste Fisheries Dashboard",
+  siteUrl: "https://timor.peskas.org",
+  flagIconSrc: "/timor-leste-flag.svg",
+  partner: { name: "MAF", logoSrc: "/maf-logo.svg" },
+  currencyCode: "USD",
+  locale: "pt-TL",
+  languages: ["en", "pt"],
+  districts: [
+    "Ainaro",
+    "Atauro",
+    "Baucau",
+    "Bobonaro",
+    "Covalima",
+    "Dili",
+    "Lautém",
+    "Liquiçá",
+    "Manatuto",
+    "Manufahi",
+    "Oecussi",
+    "Viqueque",
+  ],
+  dashboardDistricts: { keepGaul2: ["Atauro"] },
+  // The north coast faces the Banda Sea, the south coast the Timor Sea.
+  districtToRegion: {
+    Atauro: "North",
+    Baucau: "North",
+    Bobonaro: "North",
+    Dili: "North",
+    Lautém: "North",
+    Liquiçá: "North",
+    Manatuto: "North",
+    Oecussi: "North",
+    Ainaro: "South",
+    Covalima: "South",
+    Manufahi: "South",
+    Viqueque: "South",
+  },
+  gridMapViewState: {
+    longitude: 125.75,
+    latitude: -8.8,
+    zoom: 7.3,
+    pitch: 0,
+    bearing: 0,
+  },
+  estimates: { modelled: true },
+  survey: {},
+  features: {
+    regionBreakdown: {
+      regions: ["North", "South"],
     },
   },
 };
@@ -289,6 +372,7 @@ export const COUNTRY_REGISTRY: Record<string, CountryConfig> = {
   TZ: zanzibarConfig,
   KE: kenyaConfig,
   MZ: mozambiqueConfig,
+  TL: timorLesteConfig,
 };
 
 /** The country for a VITE_COUNTRY_CODE value; Zanzibar (TZ) when it is unset. */

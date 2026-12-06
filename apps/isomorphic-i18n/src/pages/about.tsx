@@ -11,6 +11,7 @@ import {
   MailIcon,
   RulerIcon,
   ScaleIcon,
+  WavesIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
@@ -33,12 +34,13 @@ import {
 } from "@workspace/ui/components/table";
 import {
   methodOf,
-  METHODS,
+  methodsOf,
   METRIC_KEYS,
   METRICS,
   type Method,
   type MetricKey,
 } from "@repo/domain/metrics";
+import { NUTRIENT_KEYS, NUTRIENTS } from "@repo/domain/nutrients";
 import { COVERAGE_MONTHS, CoverageMatrix } from "@/components/dashboard/coverage-matrix";
 import {
   ChartKey,
@@ -50,6 +52,7 @@ import {
 import { ARTFISH_TOOLKIT, ExternalLink, Linked } from "@/components/linked-text";
 import { activeCountry } from "@/config/countryConfig";
 import { useT } from "@/i18n/use-lang";
+import { countryText, formatNumber } from "@/lib/dashboard/format";
 import { METHOD_COLOR, metricInfo, metricTitle, metricUnit } from "@/lib/dashboard/metrics";
 import { api } from "@/trpc/react";
 
@@ -88,10 +91,17 @@ const CONTENTS = {
   estimates: ["methods-estimates-title", CalculatorIcon],
   measures: ["methods-measures-title", RulerIcon],
   species: ["methods-species-title", FishIcon],
+  habitats: ["methods-habitats-title", WavesIcon],
   reading: ["methods-reading-title", ChartLineIcon],
   glossary: ["methods-glossary-title", BookOpenTextIcon],
   contact: ["methods-contact-title", MailIcon],
 } satisfies Record<string, [string, LucideIcon]>;
+
+/** Each nutrient's daily intake with its unit, as the nutrients paragraph names them. */
+const dailyIntakes = (t: ReturnType<typeof useT>["t"], lang: string) =>
+  Object.fromEntries(
+    NUTRIENT_KEYS.map((n) => [n, `${formatNumber(NUTRIENTS[n], lang)} ${t(`nutrient-${n}-unit`)}`]),
+  );
 
 /** A section of the page as a card: its icon and title, what it covers (`methods-<id>-intro`), its content. */
 function Section({ id, children }: { id: keyof typeof CONTENTS; children: React.ReactNode }) {
@@ -104,7 +114,7 @@ function Section({ id, children }: { id: keyof typeof CONTENTS; children: React.
           <Icon aria-hidden className="size-4 text-primary" />
           {t(title)}
         </CardTitle>
-        <CardDescription>{t(`methods-${id}-intro`)}</CardDescription>
+        <CardDescription>{countryText(t, `methods-${id}-intro`)}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">{children}</CardContent>
     </Card>
@@ -149,7 +159,9 @@ export default function AboutPage() {
   const { t, lang } = useT();
   const { hash } = useLocation();
   const { data: coverage } = api.summaries.coverage.useQuery({ months: COVERAGE_MONTHS });
-  const { countryCode: code, survey } = activeCountry;
+  const { countryCode: code, survey, estimates } = activeCountry;
+  const methods = methodsOf(activeCountry);
+  const artfish = methods.includes("artfish");
   const updated = coverage?.updatedAt?.toLocaleDateString(lang, { dateStyle: "long" });
 
   // A link to a section (#estimates) lands on it; React Router doesn't scroll to hashes itself.
@@ -178,7 +190,7 @@ export default function AboutPage() {
   // The measures table's groups: recorded, then each method's estimates.
   const groups = [
     ["recorded", t("section-recorded")],
-    ...METHODS.map((m) => [m, `${t("title-estimates")}: ${t(`text-method-${m}`)}`] as const),
+    ...methods.map((m) => [m, `${t("title-estimates")}: ${t(`text-method-${m}`)}`] as const),
   ];
   const groupOf = (key: MetricKey) => (METRICS[key].estimated ? methodOf(key) : "recorded");
 
@@ -230,64 +242,69 @@ export default function AboutPage() {
       </div>
 
       <Section id="estimates">
-        <p className="max-w-prose leading-relaxed">{t("methods-estimates-body")}</p>
+        <p className="max-w-prose leading-relaxed">{countryText(t, "methods-estimates-body")}</p>
         <div className="grid items-start gap-4 lg:grid-cols-2 print:grid-cols-2">
           <MethodCard method="tracker">
             <EstimateFormula method="tracker" />
             <Prose>
-              <p>{t("methods-tracker-body")}</p>
-              <p>{t("methods-confidence-body")}</p>
+              <p>{countryText(t, "methods-tracker-body")}</p>
+              {!estimates.modelled && <p>{t("methods-confidence-body")}</p>}
             </Prose>
-            <ConfidenceScale />
+            {!estimates.modelled && <ConfidenceScale />}
           </MethodCard>
-          <MethodCard method="artfish">
-            <EstimateFormula method="artfish" />
-            <Prose>
-              {/* The reference below links the toolkit: the body names it without a second link. */}
-              <p>
-                <Linked text={t("methods-artfish-body")} methodLinks={false} />
-              </p>
-              <p>{t(`methods-artfish-days-${code}`)}</p>
-              {/* The species charts' explanations stay short and send the reader here. */}
-              <p>
-                {[
-                  t("methods-artfish-species"),
-                  t("methods-artfish-species-few"),
-                  survey.speciesFromSample && t("methods-artfish-species-sample"),
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </p>
-              <p>
-                {t("methods-artfish-species-ranking")} {t("methods-artfish-species-total")}
-              </p>
-              <p>
-                <Linked text={t("methods-artfish-precision")} methodLinks={false} />
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {t("methods-artfish-reference")}{" "}
-                <ExternalLink href={ARTFISH_TOOLKIT}>
-                  {t("methods-artfish-reference-link")}
-                </ExternalLink>
-              </p>
-            </Prose>
-          </MethodCard>
+          {artfish && (
+            <MethodCard method="artfish">
+              <EstimateFormula method="artfish" />
+              <Prose>
+                {/* The reference below links the toolkit: the body names it without a second link. */}
+                <p>
+                  <Linked text={t("methods-artfish-body")} methodLinks={false} />
+                </p>
+                <p>{t(`methods-artfish-days-${code}`)}</p>
+                {/* The species charts' explanations stay short and send the reader here. */}
+                <p>
+                  {[
+                    t("methods-artfish-species"),
+                    t("methods-artfish-species-few"),
+                    survey.speciesFromSample && t("methods-artfish-species-sample"),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                </p>
+                <p>
+                  {t("methods-artfish-species-ranking")} {t("methods-artfish-species-total")}
+                </p>
+                <p>
+                  <Linked text={t("methods-artfish-precision")} methodLinks={false} />
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t("methods-artfish-reference")}{" "}
+                  <ExternalLink href={ARTFISH_TOOLKIT}>
+                    {t("methods-artfish-reference-link")}
+                  </ExternalLink>
+                </p>
+              </Prose>
+            </MethodCard>
+          )}
         </div>
+        {/* "totals" says what a total covers, which every country's coverage badge links to. */}
         <div className="grid gap-4 md:grid-cols-2 print:grid-cols-2">
           {(
             [
               ["differ", InfoIcon],
               ["totals", ScaleIcon],
             ] as const
-          ).map(([key, Icon]) => (
-            <Alert key={key} id={`compare-${key}`}>
-              <Icon />
-              <AlertTitle>{t(`methods-compare-${key}-title`)}</AlertTitle>
-              <AlertDescription>
-                <Linked text={t(`methods-compare-${key}`)} />
-              </AlertDescription>
-            </Alert>
-          ))}
+          )
+            .filter(([key]) => artfish || key === "totals")
+            .map(([key, Icon]) => (
+              <Alert key={key} id={`compare-${key}`}>
+                <Icon />
+                <AlertTitle>{countryText(t, `methods-compare-${key}-title`)}</AlertTitle>
+                <AlertDescription>
+                  <Linked text={countryText(t, `methods-compare-${key}`)} />
+                </AlertDescription>
+              </Alert>
+            ))}
         </div>
       </Section>
 
@@ -338,12 +355,22 @@ export default function AboutPage() {
         <Beside>
           <Prose>
             <p>
-              <Linked text={t("methods-species-body")} />
+              <Linked text={countryText(t, "methods-species-body")} />
             </p>
             <p>{t("methods-sizes-body")}</p>
+            <p>
+              <Linked text={t("methods-nutrients-body", dailyIntakes(t, lang))} />
+            </p>
           </Prose>
           <SizeDiagram />
         </Beside>
+      </Section>
+
+      <Section id="habitats">
+        <Prose>
+          <p>{t("methods-habitats-body")}</p>
+          <p>{t(`methods-habitats-${code}`)}</p>
+        </Prose>
       </Section>
 
       <Section id="reading">
@@ -353,20 +380,20 @@ export default function AboutPage() {
           <p>{t("methods-reading-combined")}</p>
           <p>
             {survey.speciesFromSample && `${t("methods-reading-sample")} `}
-            <Linked text={t("methods-reading-limits")} />
+            <Linked text={countryText(t, "methods-reading-limits")} />
           </p>
         </div>
       </Section>
 
       <Section id="glossary">
         <dl className="grid gap-x-10 gap-y-4 md:grid-cols-2 xl:grid-cols-3">
-          {GLOSSARY.map((term) => (
+          {GLOSSARY.filter((term) => term !== "artfish-method" || artfish).map((term) => (
             <div key={term}>
               <dt className="text-sm font-medium">
                 <Linked text={t(`methods-glossary-${term}-term`)} />
               </dt>
               <dd className="text-sm text-muted-foreground">
-                <Linked text={t(`methods-glossary-${term}`)} />
+                <Linked text={countryText(t, `methods-glossary-${term}`)} />
               </dd>
             </div>
           ))}

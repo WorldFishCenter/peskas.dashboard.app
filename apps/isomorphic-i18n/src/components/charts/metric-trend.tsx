@@ -14,6 +14,7 @@ import { TooltipRow } from "@/components/charts/tooltip-row";
 import { CoverageBadge } from "@/components/dashboard/headline";
 import { formatTick, monthAxis, monthLabel, monthTooltipLabel } from "@/lib/dashboard/format";
 import {
+  districtCounts,
   estimateInfo,
   formatValue,
   isEstimatedTotal,
@@ -35,7 +36,7 @@ const ORDER: SeriesKey[] = ["value", "tracker", "artfish", "previous"];
 const byOrder = (item: { dataKey?: unknown }) => ORDER.indexOf(item.dataKey as SeriesKey);
 
 /** A month tick with, under it, how many of the selected districts that month's point adds up. */
-function CoverageTick({
+export function CoverageTick({
   x,
   y,
   textAnchor,
@@ -109,11 +110,7 @@ export function MetricTrend({ metric }: { metric: MetricKey }) {
   const points: Point[] = counted
     ? values.map((p, i) => ({ ...p, districts: counted[i].districts }))
     : values;
-  const inTotal = points.flatMap((p) => (p.districts ? [p.districts] : []));
-  const [least, most] = [Math.min(...inTotal), Math.max(...inTotal)];
-  // Some month's point leaves districts of the selection out.
-  const partial = inTotal.length > 0 && least < total;
-  const counts = new Map(points.map((p) => [p.month, p.districts]));
+  const { counts, partial, most, average } = districtCounts(points, total);
   // Drawn in this order: the year earlier behind the selection.
   const series: Series[] = keys
     ? METHODS.filter(has).map((m) => ({
@@ -142,10 +139,6 @@ export function MetricTrend({ metric }: { metric: MetricKey }) {
     total > 1 &&
     t(METRICS[metric].overDistricts === "sum" ? "text-combined-sum" : "text-combined-mean");
   // A total that leaves districts out names how many a month counts, on average over the months with a point.
-  const average = Math.min(
-    Math.round(inTotal.reduce((sum, n) => sum + n, 0) / inTotal.length),
-    total - 1,
-  );
   const subject = partial ? t("text-districts-average", { average, total }) : selection;
   const description = [combined ? `${subject}, ${combined}` : subject, unit]
     .filter(Boolean)

@@ -7,7 +7,9 @@ import mongoose, { Schema } from "mongoose";
  * for its taxon code (`summarise_taxa_traits()`). A family-level code spans many
  * species: vulnerability is their median and range, and the species-level
  * fields (IUCN category, lengths at maturity and optimum) are set only for one-species codes.
- * Every trait is missing when FishBase had nothing for the code.
+ * Every trait is missing when FishBase had nothing for the code, except the nutrients per 100 g
+ * (coasts >= 4.30.0), which fall back to the family's median, FAO food-composition values for
+ * invertebrates, or the country's fish for unidentified fish.
  */
 export type TTaxaTraits = {
   _id: Types.ObjectId;
@@ -25,6 +27,13 @@ export type TTaxaTraits = {
   length_maturity_cm?: number;
   length_optimum_cm?: number;
   class?: string;
+  protein_g?: number;
+  calcium_mg?: number;
+  iron_mg?: number;
+  zinc_mg?: number;
+  selenium_ug?: number;
+  vitamin_a_ug?: number;
+  omega3_g?: number;
 };
 
 const taxaTraitsSchema = new Schema<TTaxaTraits>(
@@ -43,6 +52,13 @@ const taxaTraitsSchema = new Schema<TTaxaTraits>(
     length_maturity_cm: Number,
     length_optimum_cm: Number,
     class: String,
+    protein_g: Number,
+    calcium_mg: Number,
+    iron_mg: Number,
+    zinc_mg: Number,
+    selenium_ug: Number,
+    vitamin_a_ug: Number,
+    omega3_g: Number,
   },
   { collection: "taxa_traits" },
 );
