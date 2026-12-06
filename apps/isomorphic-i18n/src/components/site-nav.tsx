@@ -115,6 +115,11 @@ export function MainNav() {
             <NavigationMenuItem key={group}>
               <NavigationMenuTrigger
                 className={cn(items.some((item) => item.active) && "bg-muted/50")}
+                // A mouse click would pin the menu open; hover alone opens and closes it.
+                onClick={(event) => {
+                  if ((event.nativeEvent as PointerEvent).pointerType === "mouse")
+                    event.preventBaseUIHandler();
+                }}
               >
                 {t(`nav-group-${group}`)}
               </NavigationMenuTrigger>
