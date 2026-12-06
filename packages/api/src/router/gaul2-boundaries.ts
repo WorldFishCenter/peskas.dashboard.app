@@ -82,7 +82,12 @@ export const gaul2BoundariesRouter = createTRPCRouter({
     const conn = await getPortalDb();
     const Model = getGaul2BoundariesModel(conn);
 
-    const { iso3Code, countryCode } = activeCountry();
+    const { iso3Code, countryCode, dashboardDistricts } = activeCountry();
+    // Where districts are GAUL level 1 units (Timor-Leste), each level 2 boundary takes its unit's name.
+    const districtOf = (n: ReturnType<typeof normalizeDoc>) =>
+      dashboardDistricts && !dashboardDistricts.keepGaul2.includes(n.gaul2_name ?? "")
+        ? n.gaul1_name
+        : n.gaul2_name;
     const codesToTry = [iso3Code, countryCode];
 
     // All field + value combinations to search
@@ -113,7 +118,7 @@ export const gaul2BoundariesRouter = createTRPCRouter({
           type: "Feature" as const,
           geometry: norm.geometry,
           properties: {
-            district: norm.gaul2_name,
+            district: districtOf(norm),
             gaul1_name: norm.gaul1_name,
             iso3_code: norm.iso3_code,
           },

@@ -12,6 +12,7 @@ import {
   twinOf,
   methodCoverage,
   methodKeys,
+  methodsOf,
   METHODS,
   type Method,
   VULNERABILITY_BANDS,
@@ -21,10 +22,20 @@ import {
   type TaxaMetricKey,
   type VulnerabilityBand,
 } from "@repo/domain/metrics";
+import {
+  dailyNeeds,
+  mixContent,
+  NUTRIENT_KEYS,
+  type NutrientContent,
+  type NutrientKey,
+} from "@repo/domain/nutrients";
 import type { MeasuredCatch } from "@repo/domain/sizes";
+import type { PipelineStage } from "mongoose";
 import { DistrictSummaryModel } from "@repo/nosql/schema/district-summary";
 import { GearSummaryDistrictModel } from "@repo/nosql/schema/gear-summary-district";
 import { GearTaxaSummaryModel } from "@repo/nosql/schema/gear-taxa-summary";
+import { HabitatSummaryModel } from "@repo/nosql/schema/habitat-summary";
+import { HabitatTaxaSummaryModel } from "@repo/nosql/schema/habitat-taxa-summary";
 import { LengthSummaryModel } from "@repo/nosql/schema/length-summary";
 import { MonthlySummaryDistrictModel } from "@repo/nosql/schema/monthly-summary-district";
 import { TaxaSummaryDistrictModel } from "@repo/nosql/schema/taxa-summary-district";
@@ -95,6 +106,22 @@ function monthRange(start: string, end: string) {
   return keys;
 }
 
+/** The last complete month, where every window ends. */
+const lastMonth = () => monthKey(addMonths(thisMonth(), -1));
+
+/** The first month of the last `months` complete months; undefined for all time. */
+const firstMonth = (months?: number) =>
+  months ? monthKey(addMonths(monthDate(lastMonth()), -(months - 1))) : undefined;
+
+/**
+ * The months a scope selects, from `first`, the earliest with data, for all time, and the
+ * district-months they make, which a total's coverage is out of.
+ */
+function selected(input: Scope, first: string) {
+  const months = monthRange(firstMonth(input.months) ?? first, lastMonth());
+  return { months, districtMonths: months.length * scopeDistricts(input.districts).length };
+}
+
 /** Districts in scope, checked against the active country. */
 function scopeDistricts(districts?: string[]) {
   const known = activeCountry().districts;
@@ -156,23 +183,104 @@ async function districtCells(filter: object, indicators: string[]): Promise<Cell
   return addCells(new Map(), docs, (d) => d.indicator);
 }
 
-/** Summary docs' values gathered per group and per district-month: group → "district|month" → field → value. */
+/**
+ * Summary docs' values gathered per group and per cell, by default a district-month:
+ * group → cell → field → value.
+ */
 function groupCells<D extends { gaul_2_name: string; date?: Date; value?: number | null }>(
   docs: D[],
   group: (d: D) => string | null,
   field: (d: D) => string,
+  cell: (d: D) => string = (d) => `${d.gaul_2_name}|${d.date?.toISOString()}`,
 ) {
   const groups = new Map<string | null, Map<string, Cell>>();
   for (const d of docs) {
     if (d.value == null) continue;
-    const cell = entry(
+    entry(
       entry(groups, group(d), () => new Map()),
-      `${d.gaul_2_name}|${d.date?.toISOString()}`,
+      cell(d),
       (): Cell => ({}),
-    );
-    cell[field(d)] = d.value;
+    )[field(d)] = d.value;
   }
   return groups;
+}
+
+/** The landings behind some cells and their CPUE and RPUE, weighted by them. */
+function rates(byCell: Map<string, Cell>) {
+  const cells = [...byCell.values()];
+  const landings = cells.map((c) => c.n_submissions);
+  return {
+    landings: sum(landings),
+    cpue: combine(
+      cells.map((c) => c.cpue),
+      "mean",
+      landings,
+    ),
+    rpue: combine(
+      cells.map((c) => c.rpue),
+      "mean",
+      landings,
+    ),
+  };
+}
+
+/** Recorded catch per taxon over a scope, split by `field`, largest taxon first. */
+const catchByTaxon = (input: Scope, field: "gear" | "habitat"): PipelineStage[] => [
+  { $match: { ...match(input), catch_kg: { $gt: 0 } } },
+  { $group: { _id: { taxon: "$catch_taxon", group: `$${field}` }, value: { $sum: "$catch_kg" } } },
+  {
+    $group: {
+      _id: "$_id.taxon",
+      total: { $sum: "$value" },
+      groups: { $push: { group: "$_id.group", value: "$value" } },
+    },
+  },
+  { $project: { _id: 0, taxon: "$_id", total: 1, groups: 1 } },
+  { $sort: { total: -1 } },
+];
+
+function daysIn(month: string) {
+  const [year, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(year!, m!, 0)).getUTCDate();
+}
+
+/** Every taxon's traits, and a lookup of one taxon's. */
+async function taxaTraits() {
+  const traits = await TaxaTraitsModel.find({ catch_taxon: { $exists: true } }).lean();
+  const byTaxon = new Map(traits.map((t) => [t.catch_taxon, t]));
+  return {
+    traits,
+    traitsOf: (taxon: string | null) => (taxon ? byTaxon.get(taxon) : undefined),
+  };
+}
+
+/** The recorded catch over a scope per month and taxon, each with its traits, and its kg per taxon and in all. */
+async function catchTraits(input: Scope) {
+  const [rows, traits] = await Promise.all([
+    TaxaSummaryDistrictModel.aggregate<{
+      _id: { month: string; taxon: string | null };
+      kg: number;
+    }>([
+      { $match: { ...match(input), metric: "catch_kg", value: { $gt: 0 } } },
+      {
+        $group: {
+          _id: {
+            month: { $dateToString: { format: "%Y-%m", date: "$date" } },
+            taxon: "$catch_taxon",
+          },
+          kg: { $sum: "$value" },
+        },
+      },
+    ]).exec(),
+    taxaTraits(),
+  ]);
+  const byTaxon = new Map<string | null, number>();
+  const catches = rows.map(({ _id, kg }) => {
+    const taxon = _id.taxon ?? null;
+    byTaxon.set(taxon, (byTaxon.get(taxon) ?? 0) + kg);
+    return { month: _id.month, taxon, kg, traits: traits.traitsOf(taxon) };
+  });
+  return { ...traits, catches, byTaxon, total: sum([...byTaxon.values()]) };
 }
 
 /** Taxon → a length trait, for the taxa that have it. */
@@ -362,10 +470,8 @@ export const summariesRouter = createTRPCRouter({
    * against the same months a year earlier, and month by month.
    */
   headline: publicProcedure.input(scope).query(async ({ input }) => {
-    const end = monthKey(addMonths(thisMonth(), -1));
-    const start = input.months
-      ? monthKey(addMonths(monthDate(end), -(input.months - 1)))
-      : undefined;
+    const end = lastMonth();
+    const start = firstMonth(input.months);
     const from = start ? monthKey(addMonths(monthDate(start), -12)) : undefined;
 
     const cells = await districtCells(
@@ -378,7 +484,7 @@ export const summariesRouter = createTRPCRouter({
     const first = [...cells.keys()].sort()[0];
     if (!first) return null;
 
-    const window = monthRange(start ?? first, end);
+    const { months: window, districtMonths } = selected(input, first);
     // A year earlier with data and nothing since is still no data: a long gap in the surveys.
     if (!window.some((month) => cells.has(month))) return null;
     const previous = start ? monthRange(from!, monthKey(addMonths(monthDate(end), -12))) : null;
@@ -387,7 +493,7 @@ export const summariesRouter = createTRPCRouter({
       window: { start: window[0], end },
       previous: previous && { start: previous[0], end: previous.at(-1)! },
       /** The district-months selected, which a figure's `covered` is out of. */
-      districtMonths: window.length * scopeDistricts(input.districts).length,
+      districtMonths,
       /** Mean share of the fleet tracked behind the window's estimates. */
       samplingRate: combine(
         window.flatMap((m) => [...(cells.get(m)?.values() ?? [])].map((c) => c.sampling_rate)),
@@ -560,26 +666,51 @@ export const summariesRouter = createTRPCRouter({
       (d) => d.indicator,
     );
     return [...gears]
-      .map(([gear, byCell]) => {
-        const cells = [...byCell.values()];
-        const landings = cells.map((c) => c.n_submissions);
-        return {
-          gear,
-          landings: sum(landings),
-          cpue: combine(
-            cells.map((c) => c.cpue),
-            "mean",
-            landings,
-          ),
-          rpue: combine(
-            cells.map((c) => c.rpue),
-            "mean",
-            landings,
-          ),
-        };
-      })
+      .map(([gear, byCell]) => ({ gear, ...rates(byCell) }))
       .filter((g) => g.landings > 0)
       .sort((a, b) => b.landings - a.landings);
+  }),
+
+  /**
+   * Landings, CPUE and RPUE per habitat fished over the scope, most-fished first, and per
+   * habitat and gear; unavailable before coasts 4.30.0 wrote the table.
+   */
+  byHabitat: publicProcedure.input(scope).query(async ({ input }) => {
+    const [available, docs] = await Promise.all([
+      HabitatSummaryModel.exists({ habitat: { $exists: true } }).then(Boolean),
+      HabitatSummaryModel.find({
+        ...match(input),
+        indicator: { $in: ["n_submissions", "cpue", "rpue"] },
+        value: { $ne: null },
+      }).lean(),
+    ]);
+    // A cell is one gear in one district-month, so a habitat's gears are weighted by their landings.
+    const pairs = new Map<string, Map<string | null, Map<string, Cell>>>();
+    for (const d of docs) {
+      if (d.value == null) continue;
+      const gears = entry(pairs, d.habitat, () => new Map());
+      entry(
+        entry(gears, d.gear ?? null, () => new Map()),
+        `${d.gaul_2_name}|${d.date.toISOString()}|${d.gear}`,
+        (): Cell => ({}),
+      )[d.indicator] = d.value;
+    }
+    const ranked = <T extends { landings: number }>(rows: T[]) =>
+      rows.filter((r) => r.landings > 0).sort((a, b) => b.landings - a.landings);
+    return {
+      available,
+      habitats: ranked(
+        [...pairs].map(([habitat, gears]) => ({
+          habitat,
+          ...rates(new Map([...gears.values()].flatMap((byCell) => [...byCell]))),
+        })),
+      ),
+      cells: ranked(
+        [...pairs].flatMap(([habitat, gears]) =>
+          [...gears].map(([gear, byCell]) => ({ habitat, gear, ...rates(byCell) })),
+        ),
+      ),
+    };
   }),
 
   /**
@@ -698,21 +829,133 @@ export const summariesRouter = createTRPCRouter({
   gearComposition: publicProcedure.input(scope).query(async ({ input }) => {
     const [available, rows] = await Promise.all([
       GearTaxaSummaryModel.exists({ catch_taxon: { $exists: true } }).then(Boolean),
-      GearTaxaSummaryModel.aggregate<CompositionRow>([
-        { $match: { ...match(input), catch_kg: { $gt: 0 } } },
-        { $group: { _id: { taxon: "$catch_taxon", gear: "$gear" }, value: { $sum: "$catch_kg" } } },
-        {
-          $group: {
-            _id: "$_id.taxon",
-            total: { $sum: "$value" },
-            groups: { $push: { group: "$_id.gear", value: "$value" } },
-          },
-        },
-        { $project: { _id: 0, taxon: "$_id", total: 1, groups: 1 } },
-        { $sort: { total: -1 } },
-      ]).exec(),
+      GearTaxaSummaryModel.aggregate<CompositionRow>(catchByTaxon(input, "gear")).exec(),
     ]);
     return { available, rows };
+  }),
+
+  /**
+   * Recorded catch per taxon and habitat fished over the scope, and the nutrients of each
+   * habitat's catch with its share of the catch; unavailable before coasts 4.30.0.
+   */
+  habitatComposition: publicProcedure.input(scope).query(async ({ input }) => {
+    const [available, rows, { traits, traitsOf }] = await Promise.all([
+      HabitatTaxaSummaryModel.exists({ catch_taxon: { $exists: true } }).then(Boolean),
+      HabitatTaxaSummaryModel.aggregate<CompositionRow>(catchByTaxon(input, "habitat")).exec(),
+      taxaTraits(),
+    ]);
+    const byHabitat = new Map<string | null, { kg: number; content?: NutrientContent }[]>();
+    for (const { taxon, groups } of rows)
+      for (const { group, value } of groups)
+        entry(byHabitat, group, () => []).push({ kg: value, content: traitsOf(taxon) });
+    const total = sum(rows.map((r) => r.total));
+    return {
+      available,
+      rows,
+      nutrients: {
+        available: traits.some((t) => t.protein_g != null),
+        habitats: [...byHabitat]
+          .map(([habitat, parts]) => {
+            const kg = sum(parts.map((p) => p.kg));
+            return {
+              habitat: habitat!,
+              catch_kg: kg,
+              share: total > 0 ? (100 * kg) / total : null,
+              content: mixContent(parts),
+            };
+          })
+          .sort((a, b) => b.catch_kg - a.catch_kg),
+      },
+    };
+  }),
+
+  /**
+   * The nutrients of the recorded catch over the scope (taxa traits of coasts >= 4.30.0): its
+   * content per 100 g over the window and per taxon, and per month, by each method the country
+   * has, the people a day whose needs the estimate of the whole catch meets, at the mix recorded
+   * that month, or the window's where that month recorded no catch.
+   */
+  nutrients: publicProcedure.input(scope).query(async ({ input }) => {
+    const estimate = methodKeys("estimated_catch_tn")!;
+    const methods = methodsOf(activeCountry());
+    const [{ traits, traitsOf, catches, byTaxon, total }, cells] = await Promise.all([
+      catchTraits(input),
+      districtCells(
+        match(input),
+        methods.map((m) => estimate[m]),
+      ),
+    ]);
+
+    const byMonth = new Map<string, { kg: number; content?: NutrientContent }[]>();
+    for (const { month, kg, traits: content } of catches)
+      entry(byMonth, month, () => []).push({ kg, content });
+
+    const scored = sum(
+      [...byTaxon].filter(([t]) => traitsOf(t)?.protein_g != null).map(([, kg]) => kg),
+    );
+    const windowMix = mixContent(
+      [...byTaxon].map(([taxon, kg]) => ({ kg, content: traitsOf(taxon) })),
+    );
+    // A month the model estimates but nobody surveyed (Timor-Leste) borrows the window's mix.
+    const mixes = [...new Set([...byMonth.keys(), ...cells.keys()])].sort().map((month) => {
+      const parts = byMonth.get(month);
+      return { month, mix: parts ? mixContent(parts) : windowMix, borrowed: !parts };
+    });
+    const supply = methods.map((method) => {
+      const months = mixes.map(({ month, mix, borrowed }) => {
+        const estimates = [...(cells.get(month)?.values() ?? [])]
+          .map((c) => c[estimate[method]])
+          .filter((v): v is number => v != null);
+        const estimatedKg = estimates.length ? 1000 * sum(estimates) : null;
+        return {
+          month,
+          estimated_kg: estimatedKg,
+          /** Districts whose estimate the month adds up. */
+          districts: estimates.length,
+          borrowed,
+          people: Object.fromEntries(
+            NUTRIENT_KEYS.map((n) => [
+              n,
+              estimatedKg != null && mix[n] != null
+                ? dailyNeeds(n, estimatedKg, mix[n]!) / daysIn(month)
+                : null,
+            ]),
+          ) as Record<NutrientKey, number | null>,
+        };
+      });
+      // A day's average over the months with an estimate, each month counted by its days.
+      const days = months.map((m) => daysIn(m.month));
+      const people = Object.fromEntries(
+        NUTRIENT_KEYS.map((n) => [
+          n,
+          combine(
+            months.map((m) => m.people[n]),
+            "mean",
+            days,
+          ),
+        ]),
+      ) as Record<NutrientKey, number | null>;
+      return { method, months, people };
+    });
+    const first = [...cells.keys()].sort()[0];
+
+    return {
+      available: traits.some((t) => t.protein_g != null),
+      /** Share (%) of the recorded catch whose taxon has nutrient values. */
+      coverage: total > 0 ? (100 * scored) / total : null,
+      content: windowMix,
+      supply,
+      /** The district-months selected, which the months' `districts` cover part of (Coverage in CONTEXT.md). */
+      districtMonths: first ? selected(input, first).districtMonths : 0,
+      species: [...byTaxon]
+        .map(([taxon, kg]) => ({
+          taxon,
+          catch_kg: kg,
+          share: total > 0 ? (100 * kg) / total : null,
+          content: mixContent([{ kg, content: traitsOf(taxon) }]),
+        }))
+        .sort((a, b) => b.catch_kg - a.catch_kg),
+    };
   }),
 
   /**
@@ -770,25 +1013,7 @@ export const summariesRouter = createTRPCRouter({
    * count as unknown.
    */
   speciesTraits: publicProcedure.input(scope).query(async ({ input }) => {
-    const [catches, traits] = await Promise.all([
-      TaxaSummaryDistrictModel.aggregate<{
-        _id: { month: string; taxon: string | null };
-        kg: number;
-      }>([
-        { $match: { ...match(input), metric: "catch_kg", value: { $gt: 0 } } },
-        {
-          $group: {
-            _id: {
-              month: { $dateToString: { format: "%Y-%m", date: "$date" } },
-              taxon: "$catch_taxon",
-            },
-            kg: { $sum: "$value" },
-          },
-        },
-      ]).exec(),
-      TaxaTraitsModel.find({ catch_taxon: { $exists: true } }).lean(),
-    ]);
-    const traitsOf = new Map(traits.map((t) => [t.catch_taxon, t]));
+    const { traits, traitsOf, catches, byTaxon, total } = await catchTraits(input);
 
     type Month = {
       total: number;
@@ -799,13 +1024,10 @@ export const summariesRouter = createTRPCRouter({
     };
     let scored = 0;
     const months = new Map<string, Month>();
-    const species = new Map<string | null, number>();
-    for (const { _id, kg } of catches) {
-      const taxon = _id.taxon ?? null;
-      const t = taxon ? traitsOf.get(taxon) : undefined;
+    for (const { month, kg, traits: t } of catches) {
       const m = entry(
         months,
-        _id.month,
+        month,
         (): Month => ({
           total: 0,
           bands: { low: 0, moderate: 0, high: 0, very_high: 0, unknown: 0 },
@@ -823,10 +1045,8 @@ export const summariesRouter = createTRPCRouter({
         m.tl += t.trophic_level * kg;
         m.tlKg += kg;
       }
-      species.set(taxon, (species.get(taxon) ?? 0) + kg);
     }
 
-    const total = sum([...species.values()]);
     const share = (kg: number, of: number) => (of > 0 ? (100 * kg) / of : null);
     const bands = [...VULNERABILITY_BANDS, "unknown"] as const;
     const all = [...months.values()];
@@ -851,9 +1071,9 @@ export const summariesRouter = createTRPCRouter({
           sharks_rays: share(m.sharks, m.total),
           trophic_level: m.tlKg > 0 ? m.tl / m.tlKg : null,
         })),
-      species: [...species]
+      species: [...byTaxon]
         .map(([taxon, kg]) => {
-          const t = taxon ? traitsOf.get(taxon) : undefined;
+          const t = traitsOf(taxon);
           return {
             taxon,
             english_name: t?.english_name ?? null,

@@ -6,7 +6,9 @@ import {
   CircleDollarSignIcon,
   FishIcon,
   HouseIcon,
+  SaladIcon,
   ShieldAlertIcon,
+  WavesIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { MetricKey } from "@repo/domain/metrics";
@@ -15,6 +17,9 @@ import { useAppRoute } from "@/i18n/use-lang";
 /** The metrics a page offers and the one it opens on; the viewer's choice is `?metric=`. */
 export type PageMetric = { default: MetricKey; options: MetricKey[] };
 
+/** The nav's dropdown groups; a page without one is a top-level link. */
+export type NavGroup = "fishing" | "species";
+
 export type Page = {
   /** Path under `/:lang`. */
   path: string;
@@ -22,7 +27,7 @@ export type Page = {
   titleKey: string;
   /** The question the page answers, under its title. */
   introKey: string;
-  nav?: { labelKey: string; icon: LucideIcon };
+  nav?: { labelKey: string; icon: LucideIcon; group?: NavGroup };
   /** Header filters: the time range, and the district selection (see CONTEXT.md). */
   timeRange?: true;
   districts?: true;
@@ -32,9 +37,9 @@ export type Page = {
 };
 
 /**
- * Every page, in nav order. The router, the nav, the header title and the
- * header filters all read this table, so a new page is one entry, its page
- * file and its locale keys.
+ * Every page, in nav order (a group sits where its first page is). The router,
+ * the nav, the header title and the header filters all read this table, so a
+ * new page is one entry, its page file and its locale keys.
  */
 export const pages = {
   home: {
@@ -60,7 +65,7 @@ export const pages = {
     path: "/catch",
     titleKey: "page-catch-title",
     introKey: "page-catch-intro",
-    nav: { labelKey: "nav-catch", icon: FishIcon },
+    nav: { labelKey: "nav-catch", icon: FishIcon, group: "fishing" },
     timeRange: true,
     districts: true,
     metric: {
@@ -73,7 +78,7 @@ export const pages = {
     path: "/revenue",
     titleKey: "page-revenue-title",
     introKey: "page-revenue-intro",
-    nav: { labelKey: "nav-revenue", icon: CircleDollarSignIcon },
+    nav: { labelKey: "nav-revenue", icon: CircleDollarSignIcon, group: "fishing" },
     timeRange: true,
     districts: true,
     metric: {
@@ -86,25 +91,43 @@ export const pages = {
     path: "/catch_composition",
     titleKey: "page-species-title",
     introKey: "page-species-intro",
-    nav: { labelKey: "nav-catch-composition", icon: ChartPieIcon },
+    nav: { labelKey: "nav-catch-composition", icon: ChartPieIcon, group: "species" },
     timeRange: true,
     districts: true,
     load: () => import("@/pages/catch-composition"),
+  },
+  nutrients: {
+    path: "/nutrients",
+    titleKey: "page-nutrients-title",
+    introKey: "page-nutrients-intro",
+    nav: { labelKey: "nav-nutrients", icon: SaladIcon, group: "species" },
+    timeRange: true,
+    districts: true,
+    load: () => import("@/pages/nutrients"),
   },
   gear: {
     path: "/gear",
     titleKey: "page-gear-title",
     introKey: "page-gear-intro",
-    nav: { labelKey: "nav-gear", icon: AnchorIcon },
+    nav: { labelKey: "nav-gear", icon: AnchorIcon, group: "fishing" },
     timeRange: true,
     districts: true,
     load: () => import("@/pages/gear"),
+  },
+  habitats: {
+    path: "/habitats",
+    titleKey: "page-habitats-title",
+    introKey: "page-habitats-intro",
+    nav: { labelKey: "nav-habitats", icon: WavesIcon, group: "fishing" },
+    timeRange: true,
+    districts: true,
+    load: () => import("@/pages/habitats"),
   },
   vulnerableSpecies: {
     path: "/vulnerable_species",
     titleKey: "page-vulnerable-title",
     introKey: "page-vulnerable-intro",
-    nav: { labelKey: "nav-vulnerable", icon: ShieldAlertIcon },
+    nav: { labelKey: "nav-vulnerable", icon: ShieldAlertIcon, group: "species" },
     timeRange: true,
     districts: true,
     load: () => import("@/pages/vulnerable-species"),

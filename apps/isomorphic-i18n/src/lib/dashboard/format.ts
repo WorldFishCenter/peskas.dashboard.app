@@ -101,6 +101,14 @@ export const formatPercent = (value: number | null | undefined, lang: string) =>
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** A text the active country may word its own way, under `<key>-<CODE>`: Timor-Leste's modelled estimates. */
+export const countryText = (t: Translate, key: string, options?: Record<string, unknown>) =>
+  t(`${key}-${activeCountry.countryCode}`, { ...options, defaultValue: t(key, options) });
+
+/** A habitat as the pipelines name it, in the page language where the locale has it (`habitat-<name>`). */
+export const habitatLabel = (t: Translate, habitat: string) =>
+  t(`habitat-${habitat.toLowerCase().replace(/[^a-z]+/g, "-")}`, { defaultValue: habitat });
+
 /** "1,234 landings", in the page language. */
 export const landingsCount = (t: Translate, lang: string, n: number) =>
   t("text-landings-count", { count: n, formatted: n.toLocaleString(numberLocale(lang)) });

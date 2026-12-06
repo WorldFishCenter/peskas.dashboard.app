@@ -62,6 +62,10 @@ export const twinOf = (metric: MetricKey): MetricKey | undefined => METRICS[metr
 export type Method = "tracker" | "artfish";
 export const METHODS: readonly Method[] = ["tracker", "artfish"];
 
+/** The methods a country's estimates are made by: GPS tracker, and FAO ARTFISH where it has it. */
+export const methodsOf = (country: { estimates: { artfish?: true } }): readonly Method[] =>
+  country.estimates.artfish ? METHODS : ["tracker"];
+
 export const methodOf = (metric: MetricKey): Method =>
   METRICS[metric].artfish ? "artfish" : "tracker";
 

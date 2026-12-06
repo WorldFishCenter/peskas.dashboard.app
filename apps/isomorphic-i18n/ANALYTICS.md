@@ -50,18 +50,18 @@ Three GA4 properties, e.g. `Peskas Zanzibar`, `Peskas Kenya`, `Peskas Mozambique
 
 ### Option B — one property, one web data stream per country
 
-A single `Peskas` property with three streams, one per domain.
+A single `Peskas` property with one stream per country domain.
 
 - Platform-wide reporting for free; break down by the built-in `Stream name` or `Hostname`
   dimension, or by `peskas_country`.
 - Simpler admin: one set of custom dimensions, retention settings, and audiences.
-- Standard reports **blend all three countries by default**, so every country-specific
+- Standard reports **blend all the countries by default**, so every country-specific
   report needs a filter or comparison applied.
 - Access is all-or-nothing: anyone with property access sees every country.
 
 ### The roll-up property
 
-Setting `VITE_GA_ROLLUP_ID` to the same value on all three Vercel projects makes
+Setting `VITE_GA_ROLLUP_ID` to the same value on every Vercel project makes
 `gtag` mirror every event into a second property, giving Option A a combined view as well.
 Break it down by `peskas_country`. Leave the variable empty to disable.
 
@@ -76,11 +76,11 @@ Break it down by `peskas_country`. Leave the variable empty to disable.
 Set these in each Vercel project, **Production environment only** so that preview
 deployments do not pollute the reports.
 
-| Variable | Zanzibar | Kenya | Mozambique |
-|---|---|---|---|
-| `VITE_GA_MEASUREMENT_ID` | that country's stream | that country's stream | that country's stream |
-| `VITE_GA_ROLLUP_ID` | same on all three, or unset | same | same |
-| `VITE_POSTHOG_KEY` | same on all three ([PostHog](#posthog)) | same | same |
+| Variable | Zanzibar | Kenya | Mozambique | Timor-Leste |
+|---|---|---|---|---|
+| `VITE_GA_MEASUREMENT_ID` | that country's stream | that country's stream | that country's stream | that country's stream |
+| `VITE_GA_ROLLUP_ID` | same on all four, or unset | same | same | same |
+| `VITE_POSTHOG_KEY` | same on all four ([PostHog](#posthog)) | same | same | same |
 
 All are read at build time, so **changing any value requires a
 redeploy**, not just an env update. All are declared in the root `turbo.json` `env` list;
@@ -130,8 +130,8 @@ loaded. Add new event names to the `AnalyticsEvent` union there so typos fail th
 | Event | Parameters | Fired when |
 |---|---|---|
 | `filter_time_range_change` | `time_range` (`"3"`, `"6"`, `"12"`, `"all"`) | Time range picked in the page header |
-| `filter_metric_change` | `metric`, `control_source` (`page` \| `district_widget` \| `district_species`) | Metric picked: a tile on the catch or revenue page (`page`), a measure in the overview's district card (`district_widget`), or recorded or ARTFISH catch in the species page's district table (`district_species`: `catch_kg` or `estimated_catch_tn_fao`) |
-| `filter_method_change` | `method` (`tracker` \| `artfish`), `control_source` (`district_map` \| `seasonality`) | Estimation method picked for the overview's district map or the seasonality table |
+| `filter_metric_change` | `metric`, `control_source` (`page` \| `district_widget` \| `district_species` \| `nutrient_supply` \| `habitat_gear`) | Metric picked: a tile on the catch or revenue page (`page`), a measure in the overview's district card (`district_widget`), recorded or ARTFISH catch in the species page's district table (`district_species`: `catch_kg` or `estimated_catch_tn_fao`), a nutrient in the nutrient supply chart (`nutrient_supply`: `protein_g`…`omega3_g`), or catch or revenue per hour in the habitat-by-gear table (`habitat_gear`: `cpue` or `rpue`) |
+| `filter_method_change` | `method` (`tracker` \| `artfish`), `control_source` (`district_map` \| `seasonality` \| `nutrient_supply`) | Estimation method picked for the overview's district map, the seasonality table or the nutrient supply chart |
 | `filter_district_change` | `action`, `district`, `peskas_region`, `district_count` | District selection changed |
 | `map_basemap_change` | `basemap` (`satellite` \| `map`) | Basemap toggled on the grid map |
 | `map_effort_range_toggle` | `effort_range`, `enabled` | Effort band toggled in the map info panel |
@@ -169,7 +169,8 @@ and blow through GA4 event quotas.
 `district-comparison`, `trend-mean_cpue`, `districts-mean_cpue`, `species-ranking`,
 `district-species`, `district-species-estimate` (its ARTFISH option),
 `length-frequency`, `caught-small`, `gear-profile`, `gear-species`, `vulnerability-bands`,
-`species-status`, `coverage`. Tiles' explanations fire `chart_info_open` with `headline-<metric>`
+`species-status`, `coverage`, `nutrients-per-kg`, `nutrient-supply`, `species-nutrients`,
+`habitat-profile`, `habitat-gear`, `habitat-nutrients`. Tiles' explanations fire `chart_info_open` with `headline-<metric>`
 or `vulnerable-<name>`.
 
 ---
@@ -194,9 +195,10 @@ ID and read the queue in the browser console — `trackEvent` pushes through gta
 
 PostHog runs beside GA4 on the deployments where `VITE_POSTHOG_KEY` is set (Production
 only, like the GA variables; read at build time, so a change needs a redeploy). A deployment
-without it never downloads `posthog-js`. All three countries share one PostHog project, with
+without it never downloads `posthog-js`. All the countries share one PostHog project, with
 the same key on each Vercel project; tell them apart by the built-in Host or Current URL
-property (`zanzibar.peskas.org`, `kenya.peskas.org`, `mozambique.peskas.org`). It is
+property (`zanzibar.peskas.org`, `kenya.peskas.org`, `mozambique.peskas.org`; Timor-Leste's
+address is not set yet, since `timor.peskas.org` still serves the Timor-Leste portal). It is
 initialised in `src/main.tsx` against the EU cloud (`eu.i.posthog.com`) and records page
 views (client-side navigations included), clicks and, if turned on in the PostHog project,
 session replays. `trackEvent()` sends every custom event above to PostHog as well, with the

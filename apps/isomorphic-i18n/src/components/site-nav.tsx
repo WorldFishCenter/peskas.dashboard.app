@@ -4,9 +4,11 @@ import { Link, useLocation } from "react-router";
 import { Button } from "@workspace/ui/components/button";
 import {
   NavigationMenu,
+  NavigationMenuContent,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
+  NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from "@workspace/ui/components/navigation-menu";
 import { Separator } from "@workspace/ui/components/separator";
@@ -20,10 +22,12 @@ import {
 import { cn } from "@workspace/ui/lib/utils";
 import { useLocalizedHref, useScopedHref, useT } from "@/i18n/use-lang";
 import { activeCountry } from "@/config/countryConfig";
-import { allPages, pages } from "@/config/routes";
+import { allPages, pages, type NavGroup } from "@/config/routes";
 import { PeskasLogo, PeskasMark } from "@/components/peskas-logo";
 
-const NAV_ITEMS = allPages.flatMap((p) => (p.nav ? [{ ...p.nav, href: p.path }] : []));
+const NAV_ITEMS = allPages.flatMap((p) =>
+  p.nav ? [{ ...p.nav, introKey: p.introKey, href: p.path }] : [],
+);
 
 /** Nav items with their href (keeping the time range and districts) and whether they are the current page. */
 function useNavItems() {
@@ -35,6 +39,17 @@ function useNavItems() {
     href: scoped(item.href),
     active: pathname === localized(item.href),
   }));
+}
+
+/** The nav's top-level entries in order: a page on its own, or a group where its first page is. */
+function navEntries<T extends { group?: NavGroup }>(items: T[]) {
+  const entries: { group?: NavGroup; items: T[] }[] = [];
+  for (const item of items) {
+    const entry = item.group && entries.find((e) => e.group === item.group);
+    if (entry) entry.items.push(item);
+    else entries.push({ group: item.group, items: [item] });
+  }
+  return entries;
 }
 
 export function Brand() {
@@ -75,13 +90,12 @@ export function Partner() {
           <img src={partner.logoSrc} alt="" className="h-8 w-auto rounded-md bg-white p-0.5" />
         ) : (
           // No logo yet (DINAPA): the name stands in for it wherever the words below are hidden.
-          <span aria-hidden className="text-sm font-semibold sm:max-xl:hidden min-[1320px]:hidden">
+          <span aria-hidden className="text-sm font-semibold sm:hidden">
             {partner.name}
           </span>
         )}
-        {/* No room for the words in a phone's top bar, nor beside the full nav until 1320px (its
-            Portuguese labels, the longest, need 1296px); screen readers still get them. */}
-        <span className="sr-only grid leading-tight sm:max-xl:not-sr-only min-[1320px]:not-sr-only">
+        {/* No room for the words in a phone's top bar; screen readers still get them. */}
+        <span className="sr-only grid leading-tight sm:not-sr-only">
           <span className="text-xs text-muted-foreground">{t("text-partner-with")}</span>
           <span className="text-sm font-semibold">{partner.name}</span>
         </span>
@@ -90,25 +104,58 @@ export function Partner() {
   );
 }
 
-/** Desktop navigation: one link per page. */
+/** Desktop navigation: a link per page, the grouped pages in a dropdown each. */
 export function MainNav() {
   const { t } = useT();
   return (
     <NavigationMenu className="hidden xl:flex">
       <NavigationMenuList>
-        {useNavItems().map((item) => (
-          <NavigationMenuItem key={item.href}>
-            <NavigationMenuLink
-              render={<Link to={item.href} />}
-              active={item.active}
-              // Base UI marks the current link with a bare `data-active` attribute, which the
-              // component's own `data-[active=true]` style doesn't match; apply that style here.
-              className={cn(navigationMenuTriggerStyle(), "data-active:bg-muted/50")}
-            >
-              {t(item.labelKey)}
-            </NavigationMenuLink>
-          </NavigationMenuItem>
-        ))}
+        {navEntries(useNavItems()).map(({ group, items }) =>
+          group ? (
+            <NavigationMenuItem key={group}>
+              <NavigationMenuTrigger
+                className={cn(items.some((item) => item.active) && "bg-muted/50")}
+              >
+                {t(`nav-group-${group}`)}
+              </NavigationMenuTrigger>
+              <NavigationMenuContent>
+                <ul className="grid w-96">
+                  {items.map((item) => (
+                    <li key={item.href}>
+                      <NavigationMenuLink
+                        render={<Link to={item.href} />}
+                        active={item.active}
+                        className="items-start"
+                      >
+                        <item.icon className="mt-0.5 shrink-0" />
+                        <div className="flex flex-col gap-1">
+                          <div className="leading-none font-medium">{t(item.labelKey)}</div>
+                          <div className="line-clamp-2 text-muted-foreground">
+                            {t(item.introKey)}
+                          </div>
+                        </div>
+                      </NavigationMenuLink>
+                    </li>
+                  ))}
+                </ul>
+              </NavigationMenuContent>
+            </NavigationMenuItem>
+          ) : (
+            items.map((item) => (
+              <NavigationMenuItem key={item.href}>
+                <NavigationMenuLink
+                  render={<Link to={item.href} />}
+                  active={item.active}
+                  // Base UI marks the current link with a bare `data-active` attribute, which the
+                  // component's own `data-[active=true]` style doesn't match; apply that style here.
+                  className={cn(navigationMenuTriggerStyle(), "data-active:bg-muted/50")}
+                >
+                  {t(item.labelKey)}
+                </NavigationMenuLink>
+              </NavigationMenuItem>
+            ))
+          ),
+        )}
       </NavigationMenuList>
     </NavigationMenu>
   );
@@ -139,18 +186,27 @@ export function MobileNav() {
           <SheetTitle className="sr-only">Peskas {activeCountry.countryName}</SheetTitle>
           <Brand />
         </SheetHeader>
-        <nav className="flex flex-col gap-1 px-4">
-          {items.map((item) => (
-            <Button
-              key={item.href}
-              variant={item.active ? "secondary" : "ghost"}
-              className="justify-start"
-              nativeButton={false}
-              render={<Link to={item.href} onClick={() => setOpen(false)} />}
-            >
-              <item.icon data-icon="inline-start" />
-              {t(item.labelKey)}
-            </Button>
+        <nav className="flex flex-col gap-4 px-4">
+          {navEntries(items).map(({ group, items }) => (
+            <div key={group ?? items[0]!.href} className="flex flex-col gap-1">
+              {group && (
+                <p className="px-2.5 text-xs font-medium text-muted-foreground">
+                  {t(`nav-group-${group}`)}
+                </p>
+              )}
+              {items.map((item) => (
+                <Button
+                  key={item.href}
+                  variant={item.active ? "secondary" : "ghost"}
+                  className="justify-start"
+                  nativeButton={false}
+                  render={<Link to={item.href} onClick={() => setOpen(false)} />}
+                >
+                  <item.icon data-icon="inline-start" />
+                  {t(item.labelKey)}
+                </Button>
+              ))}
+            </div>
           ))}
         </nav>
       </SheetContent>

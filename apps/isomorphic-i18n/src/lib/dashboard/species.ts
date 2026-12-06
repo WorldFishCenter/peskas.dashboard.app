@@ -17,6 +17,22 @@ export function useSpeciesName() {
   );
 }
 
+/** The three taxa that make most of each group's recorded catch (a gear, a habitat), largest first. */
+export function mainTaxa(
+  rows: { taxon: string | null; groups: { group: string | null; value: number }[] }[] | undefined,
+) {
+  const byGroup = new Map<string | null, [string | null, number][]>();
+  for (const s of rows ?? []) {
+    for (const g of s.groups)
+      (byGroup.get(g.group) ?? byGroup.set(g.group, []).get(g.group)!).push([s.taxon, g.value]);
+  }
+  return (group: string | null) =>
+    (byGroup.get(group) ?? [])
+      .toSorted((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([taxon]) => taxon);
+}
+
 /**
  * The FAO ARTFISH species estimates of the district selection
  * (`speciesEstimates`), with their coverage for `CoverageBadge`, null when
